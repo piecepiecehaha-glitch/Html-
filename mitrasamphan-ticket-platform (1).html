@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>มิตรสัมพันธ์ - Classic & Vintage Music Camp</title>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;900&family=Sarabun:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #FFD700;
+    --orange: #FF6B00;
+    --purple-dark: #1a0a2e;
+    --purple-mid: #2d1b4e;
+    --purple-glow: #7b2ff7;
+    --green: #6dcc2a;
+    --pink: #ff2d9b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Sarabun', sans-serif;
+    background: var(--purple-dark);
+    color: #fff;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Noise texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.3;
+  }
+
+  .container {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 0 16px 60px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* === TABS === */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    background: rgba(0,0,0,0.4);
+    border-radius: 16px;
+    padding: 6px;
+    margin: 20px 0;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .tab-btn {
+    flex: 1;
+    padding: 10px 8px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: rgba(255,255,255,0.5);
+    font-family: 'Kanit', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .tab-btn.active {
+    background: linear-gradient(135deg, var(--purple-glow), var(--pink));
+    color: #fff;
+    box-shadow: 0 4px 20px rgba(123,47,247,0.5);
+  }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* === POSTER SECTION === */
+  .poster-wrap {
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(123,47,247,0.6), 0 0 120px rgba(255,45,155,0.3);
+    border: 2px solid rgba(255,215,0,0.3);
+    margin-bottom: 20px;
+    animation: glow-pulse 3s ease-in-out infinite;
+  }
+  @keyframes glow-pulse {
+    0%, 100% { box-shadow: 0 0 60px rgba(123,47,247,0.6), 0 0 120px rgba(255,45,155,0.2); }
+    50% { box-shadow: 0 0 80px rgba(123,47,247,0.9), 0 0 150px rgba(255,45,155,0.4); }
+  }
+  .poster-wrap img {
+    width: 100%;
+    display: block;
+  }
+
+  /* === EVENT INFO CARD === */
+  .info-card {
+    background: linear-gradient(135deg, rgba(45,27,78,0.9), rgba(26,10,46,0.9));
+    border: 1px solid rgba(255,215,0,0.2);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+    backdrop-filter: blur(10px);
+  }
+  .info-card h2 {
+    font-family: 'Kanit', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--gold);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .info-card h2::before {
+    content: '';
+    width: 4px;
+    height: 20px;
+    background: linear-gradient(var(--gold), var(--orange));
+    border-radius: 2px;
+  }
+
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .detail-item {
+    background: rgba(0,0,0,0.3);
+    border-radius: 12px;
+    padding: 12px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .detail-item .label {
+    font-size: 11px;
+    color: rgba(255,255,255,0.5);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .detail-item .value {
+    font-family: 'Kanit', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .detail-item.full { grid-column: 1 / -1; }
+
+  /* Artists list */
+  .artist-tag {
+    display: inline-block;
+    background: linear-gradient(135deg, var(--purple-glow), var(--pink));
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 13px;
+    font-family: 'Kanit', sans-serif;
+    font-weight: 600;
+    margin: 3px;
+  }
+
+  /* Prizes */
+  .prize-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-size: 14px;
+  }
+  .prize-item:last-child { border-bottom: none; }
+  .prize-icon { font-size: 20px; }
+
+  /* === LINE CONTACT === */
+  .line-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    padding: 16px;
+    border-radius: 14px;
+    border: none;
+    font-family: 'Kanit', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    margin-bottom: 10px;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .line-btn:hover { transform: translateY(-2px); }
+  .line-btn.admin {
+    background: linear-gradient(135deg, #00B900, #00e000);
+    color: #fff;
+    box-shadow: 0 8px 30px rgba(0,185,0,0.4);
+  }
+  .line-btn.organizer {
+    background: linear-gradient(135deg, #0066ff, #00ccff);
+    color: #fff;
+    box-shadow: 0 8px 30px rgba(0,102,255,0.4);
+  }
+  .line-icon {
+    width: 28px;
+    height: 28px;
+    background: rgba(255,255,255,0.25);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 900;
+  }
+
+  /* === TICKET BUYER LIST === */
+  .buyer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .buyer-card {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    animation: slide-in 0.4s ease both;
+  }
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .buyer-name {
+    font-family: 'Kanit', sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .buyer-meta {
+    font-size: 12px;
+    color: rgba(255,255,255,0.5);
+    margin-top: 2px;
+  }
+  .buyer-total {
+    text-align: right;
+  }
+  .buyer-amount {
+    font-family: 'Kanit', sans-serif;
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--gold);
+  }
+  .buyer-tickets {
+    font-size: 12px;
+    color: rgba(255,255,255,0.5);
+  }
+
+  .summary-bar {
+    background: linear-gradient(135deg, var(--purple-glow), var(--pink));
+    border-radius: 14px;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 30px rgba(123,47,247,0.4);
+  }
+  .summary-bar .s-label {
+    font-size: 13px;
+    opacity: 0.85;
+  }
+  .summary-bar .s-value {
+    font-family: 'Kanit', sans-serif;
+    font-size: 22px;
+    font-weight: 900;
+  }
+
+  /* === ADMIN ADD FORM === */
+  .admin-section {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,215,0,0.15);
+    border-radius: 16px;
+    padding: 18px;
+    margin-top: 20px;
+  }
+  .admin-section h3 {
+    font-family: 'Kanit', sans-serif;
+    font-size: 15px;
+    color: var(--gold);
+    margin-bottom: 14px;
+    opacity: 0.9;
+  }
+  .form-row {
+    display: grid;
+    grid-template-columns: 1fr 80px 80px;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .form-input {
+    padding: 10px 12px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 10px;
+    color: #fff;
+    font-family: 'Sarabun', sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .form-input:focus { border-color: var(--purple-glow); }
+  .form-input::placeholder { color: rgba(255,255,255,0.3); }
+  .add-btn {
+    width: 100%;
+    padding: 12px;
+    background: linear-gradient(135deg, var(--gold), var(--orange));
+    border: none;
+    border-radius: 10px;
+    font-family: 'Kanit', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1a0a2e;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .add-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(255,215,0,0.4); }
+
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: rgba(255,255,255,0.3);
+    font-size: 14px;
+  }
+  .empty-state .big { font-size: 40px; margin-bottom: 10px; }
+
+  /* Header */
+  .page-header {
+    text-align: center;
+    padding: 30px 0 10px;
+  }
+  .page-header h1 {
+    font-family: 'Kanit', sans-serif;
+    font-size: 28px;
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--gold), var(--orange));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .page-header p {
+    font-size: 13px;
+    color: rgba(255,255,255,0.5);
+    margin-top: 4px;
+  }
+
+  .ticket-price-badge {
+    display: inline-block;
+    background: linear-gradient(135deg, var(--gold), var(--orange));
+    color: #1a0a2e;
+    font-family: 'Kanit', sans-serif;
+    font-weight: 900;
+    font-size: 16px;
+    padding: 4px 16px;
+    border-radius: 20px;
+  }
+
+  .delete-btn {
+    background: rgba(255,50,50,0.2);
+    border: 1px solid rgba(255,50,50,0.3);
+    color: #ff6b6b;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    margin-left: 8px;
+    transition: background 0.2s;
+  }
+  .delete-btn:hover { background: rgba(255,50,50,0.4); }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="page-header">
+    <h1>🎸 มิตรสัมพันธ์</h1>
+    <p>Classic & Vintage Music Camp — Admin Platform</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('info')">📋 ข้อมูลงาน</button>
+    <button class="tab-btn" onclick="switchTab('contact')">📱 ติดต่อ</button>
+    <button class="tab-btn" onclick="switchTab('tickets')">🎟️ รายการบัตร</button>
+  </div>
+
+  <!-- TAB 1: INFO -->
+  <div class="tab-content active" id="tab-info">
+    <div class="poster-wrap">
+      <img src="Messenger_creation_0FD52F82-8ED4-4D63-B4AC-25DFCB90D580.jpeg" alt="โปสเตอร์มิตรสัมพันธ์" onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=\'background:linear-gradient(135deg,#2d1b4e,#1a0a2e);padding:60px 20px;text-align:center;\'><div style=\'font-size:60px;\'>🎸</div><div style=\'font-family:Kanit,sans-serif;font-size:24px;font-weight:900;color:#FFD700;margin-top:16px;\'>มิตรสัมพันธ์</div><div style=\'color:rgba(255,255,255,0.6);margin-top:8px;\'>Classic & Vintage Music Camp</div></div>'">
+    </div>
+
+    <div class="info-card">
+      <h2>รายละเอียดงาน</h2>
+      <div class="detail-grid">
+        <div class="detail-item">
+          <div class="label">📅 วันที่จัดงาน</div>
+          <div class="value" id="event-date">๗ มีนาคม พ.ศ.๒๕๖๘</div>
+        </div>
+        <div class="detail-item">
+          <div class="label">🎟️ ราคาบัตร</div>
+          <div class="value"><span class="ticket-price-badge" id="ticket-price">200 บาท</span></div>
+        </div>
+        <div class="detail-item full">
+          <div class="label">📍 สถานที่</div>
+          <div class="value" id="event-location">หนองปลาไหล</div>
+        </div>
+        <div class="detail-item full">
+          <div class="label">🎤 ศิลปิน / วงดนตรี</div>
+          <div class="value" id="artists-container" style="margin-top:6px;">
+            <span class="artist-tag">วงมิตรสัมพันธ์</span>
+            <span class="artist-tag">Classic Band</span>
+            <span class="artist-tag">Vintage Sound</span>
+          </div>
+        </div>
+        <div class="detail-item full">
+          <div class="label">🎁 ของรางวัล / ของแจก</div>
+          <div class="value" id="prizes-container" style="margin-top:6px;">
+            <div class="prize-item"><span class="prize-icon">🏆</span>รางวัลที่ 1 — (กรอกรายละเอียด)</div>
+            <div class="prize-item"><span class="prize-icon">🥈</span>รางวัลที่ 2 — (กรอกรายละเอียด)</div>
+            <div class="prize-item"><span class="prize-icon">🎁</span>ของที่ระลึก — แจกทุกท่านที่เข้าร่วม</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: CONTACT -->
+  <div class="tab-content" id="tab-contact">
+    <div class="info-card">
+      <h2>ติดต่อผ่าน LINE</h2>
+      <p style="font-size:13px;color:rgba(255,255,255,0.6);margin-bottom:16px;">
+        กดเพื่อเพิ่มเพื่อนและสอบถามข้อมูลเพิ่มเติม
+      </p>
+      <a id="line-admin-btn" href="https://line.me/ti/p/~ADMIN_LINE_ID" target="_blank" class="line-btn admin">
+        <div class="line-icon">L</div>
+        แอดมินเพจ — @admin
+      </a>
+      <a id="line-organizer-btn" href="https://line.me/ti/p/~ORGANIZER_LINE_ID" target="_blank" class="line-btn organizer">
+        <div class="line-icon">L</div>
+        ผู้จัดงาน — @organizer
+      </a>
+      <p style="font-size:11px;color:rgba(255,255,255,0.3);text-align:center;margin-top:8px;">
+        * สอบถามได้ทุกวัน 09:00 – 21:00 น.
+      </p>
+    </div>
+
+    <!-- Admin edit LINE IDs -->
+    <div class="admin-section">
+      <h3>⚙️ ตั้งค่า LINE ID (สำหรับแอดมิน)</h3>
+      <div style="margin-bottom:10px;">
+        <div style="font-size:12px;color:rgba(255,255,255,0.5);margin-bottom:4px;">LINE ID แอดมินเพจ</div>
+        <input class="form-input" id="input-admin-line" placeholder="เช่น @mitsamphan_admin" style="width:100%" oninput="updateLine()">
+      </div>
+      <div>
+        <div style="font-size:12px;color:rgba(255,255,255,0.5);margin-bottom:4px;">LINE ID ผู้จัดงาน</div>
+        <input class="form-input" id="input-organizer-line" placeholder="เช่น @organizer123" style="width:100%" oninput="updateLine()">
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: TICKETS -->
+  <div class="tab-content" id="tab-tickets">
+    <div class="summary-bar">
+      <div>
+        <div class="s-label">บัตรทั้งหมด</div>
+        <div class="s-value" id="total-tickets">0 ใบ</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="s-label">ยอดรวมทั้งหมด</div>
+        <div class="s-value" id="total-revenue">0 Bath</div>
+      </div>
+    </div>
+
+    <div class="buyer-list" id="buyer-list">
+      <div class="empty-state">
+        <div class="big">🎟️</div>
+        ยังไม่มีรายการซื้อบัตร
+      </div>
+    </div>
+
+    <div class="admin-section">
+      <h3>➕ เพิ่มรายการผู้ซื้อบัตร</h3>
+      <div class="form-row">
+        <input class="form-input" id="buyer-name" placeholder="ชื่อ-นามสกุล">
+        <input class="form-input" id="buyer-qty" type="number" placeholder="จำนวน" min="1" value="1">
+        <input class="form-input" id="buyer-price" type="number" placeholder="ราคา/ใบ" value="200">
+      </div>
+      <button class="add-btn" onclick="addBuyer()">✅ เพิ่มรายการ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ===== TAB SYSTEM =====
+  function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-' + tab).classList.add('active');
+    event.target.classList.add('active');
+  }
+
+  // ===== LINE UPDATE =====
+  function updateLine() {
+    const adminId = document.getElementById('input-admin-line').value.trim();
+    const orgId = document.getElementById('input-organizer-line').value.trim();
+    if (adminId) {
+      const btn = document.getElementById('line-admin-btn');
+      btn.href = 'https://line.me/ti/p/' + adminId;
+      btn.innerHTML = `<div class="line-icon">L</div>แอดมินเพจ — ${adminId}`;
+    }
+    if (orgId) {
+      const btn = document.getElementById('line-organizer-btn');
+      btn.href = 'https://line.me/ti/p/' + orgId;
+      btn.innerHTML = `<div class="line-icon">L</div>ผู้จัดงาน — ${orgId}`;
+    }
+    saveData();
+  }
+
+  // ===== BUYERS =====
+  let buyers = [];
+  const PRICE_PER_TICKET = 200;
+
+  function addBuyer() {
+    const name = document.getElementById('buyer-name').value.trim();
+    const qty = parseInt(document.getElementById('buyer-qty').value) || 1;
+    const price = parseInt(document.getElementById('buyer-price').value) || PRICE_PER_TICKET;
+    if (!name) { alert('กรุณากรอกชื่อผู้ซื้อ'); return; }
+    buyers.push({ id: Date.now(), name, qty, price });
+    document.getElementById('buyer-name').value = '';
+    document.getElementById('buyer-qty').value = '1';
+    renderBuyers();
+    saveData();
+  }
+
+  function deleteBuyer(id) {
+    buyers = buyers.filter(b => b.id !== id);
+    renderBuyers();
+    saveData();
+  }
+
+  function renderBuyers() {
+    const list = document.getElementById('buyer-list');
+    if (buyers.length === 0) {
+      list.innerHTML = '<div class="empty-state"><div class="big">🎟️</div>ยังไม่มีรายการซื้อบัตร</div>';
+      document.getElementById('total-tickets').textContent = '0 ใบ';
+      document.getElementById('total-revenue').textContent = '0 Bath';
+      return;
+    }
+    let totalTickets = 0, totalRevenue = 0;
+    list.innerHTML = buyers.map((b, i) => {
+      const total = b.qty * b.price;
+      totalTickets += b.qty;
+      totalRevenue += total;
+      return `<div class="buyer-card" style="animation-delay:${i*0.05}s">
+        <div>
+          <div class="buyer-name">${b.name}</div>
+          <div class="buyer-meta">จำนวน ${b.qty} ใบ × ${b.price} บาท</div>
+        </div>
+        <div class="buyer-total">
+          <div class="buyer-amount">${total.toLocaleString()} Bath</div>
+          <div class="buyer-tickets">
+            <button class="delete-btn" onclick="deleteBuyer(${b.id})">ลบ</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+    document.getElementById('total-tickets').textContent = `${totalTickets} ใบ`;
+    document.getElementById('total-revenue').textContent = `${totalRevenue.toLocaleString()} Bath`;
+  }
+
+  // ===== LOCAL STORAGE =====
+  function saveData() {
+    try {
+      localStorage.setItem('mitrasamphan_buyers', JSON.stringify(buyers));
+      localStorage.setItem('mitrasamphan_admin_line', document.getElementById('input-admin-line').value);
+      localStorage.setItem('mitrasamphan_org_line', document.getElementById('input-organizer-line').value);
+    } catch(e) {}
+  }
+
+  function loadData() {
+    try {
+      const b = localStorage.getItem('mitrasamphan_buyers');
+      if (b) buyers = JSON.parse(b);
+      const al = localStorage.getItem('mitrasamphan_admin_line');
+      const ol = localStorage.getItem('mitrasamphan_org_line');
+      if (al) { document.getElementById('input-admin-line').value = al; }
+      if (ol) { document.getElementById('input-organizer-line').value = ol; }
+      if (al || ol) updateLine();
+      renderBuyers();
+    } catch(e) {}
+  }
+
+  loadData();
+</script>
+</body>
+</html>
