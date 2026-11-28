@@ -100,6 +100,15 @@
     background: var(--text); color: #fff; border-radius: 14px; padding: 16px 20px; font-weight: 700;
     text-align: center; z-index: 10;
   }
+  .syncbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 14px;
+    font-size: 19px; color: var(--muted);
+  }
+  .syncbar.warn { border-color: var(--red); color: var(--red); background: var(--red-bg); }
+  .syncbar button { white-space: nowrap; width: auto; min-height: 48px; padding: 6px 14px; font-size: 19px; }
+  .box { background: #fff; border: 2px solid var(--line); border-radius: 18px; padding: 16px 18px; margin-top: 16px; }
+  .box h2 { margin-top: 0; }
   @media (max-width: 380px) { body { font-size: 20px; } .row, .status-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -136,9 +145,120 @@
     } catch (e) { return []; }
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(orders)); return true; }
+    try { localStorage.setItem(KEY, JSON.stringify(orders)); }
     catch (e) { toast('บันทึกไม่ได้ ลองใหม่อีกครั้ง'); return false; }
+    sync();
+    return true;
   }
+  function loadJSON(key, fallback) {
+    try { var v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; }
+    catch (e) { return fallback; }
+  }
+  function saveJSON(key, value) {
+    try {
+      if (value == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {}
+  }
+  /* งานที่เพิ่ม/แก้ในเครื่องนี้ รอส่งขึ้น Google Sheets */
+  function touch(o) {
+    o.updated = new Date().toISOString();
+    o._dirty = true;
+  }
+
+  /* ---------- ซิงก์กับ Google Sheets ---------- */
+  var SYNC_KEY = 'tailor-sync';
+  var DEL_KEY = 'tailor-deletes-v1';
+  var syncCfg = loadJSON(SYNC_KEY, null);
+  var deletes = loadJSON(DEL_KEY, []);
+  var syncState = { status: syncCfg ? 'busy' : 'off', at: null };
+  var syncing = false, syncAgain = false;
+
+  function pendingCount() {
+    return orders.filter(function (o) { return o._dirty; }).length + deletes.length;
+  }
+  function clean(o) {
+    var c = {};
+    Object.keys(o).forEach(function (k) { if (k.charAt(0) !== '_') c[k] = o[k]; });
+    return c;
+  }
+  function setSync(status) {
+    syncState.status = status;
+    if (status === 'ok') syncState.at = new Date();
+    var bar = document.getElementById('syncbar');
+    if (bar) bar.outerHTML = syncBar();
+    bindSyncBar();
+  }
+  function syncBar() {
+    var s = syncState.status, n = pendingCount(), text, warn = false;
+    if (s === 'off') return '';
+    if (s === 'busy') text = '🔄 กำลังซิงก์...';
+    else if (s === 'ok') text = '☁️ ซิงก์แล้ว ' + pad(syncState.at.getHours()) + ':' + pad(syncState.at.getMinutes()) + ' น.';
+    else if (s === 'offline') { text = '📴 ไม่มีเน็ต เก็บไว้ในเครื่องก่อน' + (n ? ' (รอส่ง ' + n + ')' : ''); warn = true; }
+    else if (s === 'pin') { text = '⚠️ รหัสร้านไม่ถูกต้อง'; warn = true; }
+    else { text = '⚠️ ซิงก์ไม่สำเร็จ' + (n ? ' (รอส่ง ' + n + ')' : ''); warn = true; }
+    return '<div id="syncbar" class="syncbar' + (warn ? ' warn' : '') + '"><span>' + text + '</span>' +
+      '<button class="ghost" id="syncnow" type="button">🔄 โหลดใหม่</button></div>';
+  }
+  function bindSyncBar() {
+    var b = document.getElementById('syncnow');
+    if (b) b.onclick = function () { sync(); };
+  }
+  function sync() {
+    if (!syncCfg) return;
+    if (syncing) { syncAgain = true; return; }
+    syncing = true;
+    setSync('busy');
+    var ups = orders.filter(function (o) { return o._dirty; }).map(clean);
+    var sent = {};
+    ups.forEach(function (u) { sent[u.id] = u.updated; });
+    var dels = deletes.slice();
+    fetch(syncCfg.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ pin: syncCfg.pin, upserts: ups, deletes: dels })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res || !res.ok) { setSync(res && res.error === 'pin' ? 'pin' : 'error'); return; }
+      var map = {};
+      (res.orders || []).forEach(function (o) {
+        if (o && typeof o.id === 'string' && o.id) map[o.id] = o;
+      });
+      // งานที่แก้ระหว่างส่ง ยังไม่ถึงเซิร์ฟเวอร์ เก็บฉบับในเครื่องไว้
+      orders.forEach(function (o) { if (o._dirty && sent[o.id] !== o.updated) map[o.id] = o; });
+      deletes = deletes.filter(function (id) { return dels.indexOf(id) < 0; });
+      deletes.forEach(function (id) { delete map[id]; });
+      saveJSON(DEL_KEY, deletes);
+      orders = Object.keys(map).map(function (k) { return map[k]; });
+      try { localStorage.setItem(KEY, JSON.stringify(orders)); } catch (e) {}
+      setSync('ok');
+      refreshView();
+    }).catch(function () {
+      setSync('offline');
+    }).then(function () {
+      syncing = false;
+      if (syncAgain) { syncAgain = false; sync(); }
+    });
+  }
+  function refreshView() {
+    var h = location.hash.replace(/^#\/?/, '').split('/');
+    if (h[0] === '' ) {
+      var a = document.activeElement;
+      if (a && a.id === 'q') return;
+      renderHome();
+    } else if (h[0] === 'order') {
+      var o = find(h[1]);
+      if (o) renderDetail(o); else location.replace('#/');
+    }
+  }
+  function connect(url, pin) {
+    syncCfg = { url: url, pin: pin };
+    saveJSON(SYNC_KEY, syncCfg);
+    // ส่งงานที่มีอยู่ในเครื่องขึ้นไปด้วย
+    orders.forEach(function (o) { if (!o.updated) o.updated = o.created || new Date().toISOString(); o._dirty = true; });
+    try { localStorage.setItem(KEY, JSON.stringify(orders)); } catch (e) {}
+    sync();
+  }
+  function validUrl(u) { return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u); }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -195,6 +315,7 @@
     if (parts[0] === 'edit' && find(parts[1])) return renderForm(find(parts[1]));
     if (parts[0] === 'order' && find(parts[1])) return renderDetail(find(parts[1]));
     if (parts[0] === 'backup') return renderBackup();
+    if (parts[0].indexOf('connect') === 0) return handleConnectLink(h);
     renderHome();
   }
 
@@ -218,6 +339,7 @@
     var html = '';
     html += '<h1>✂️ สมุดงานตัดเย็บ</h1>';
     html += '<div class="today">วันนี้ ' + esc(thaiDate(today, true)) + '</div>';
+    html += syncBar();
     html += '<input class="search" id="q" type="search" placeholder="🔍 ค้นหาชื่อ หรือ เบอร์โทร" value="' + esc(query) + '" aria-label="ค้นหา">';
 
     if (late.length) html += section('🔴 เลยวันนัดแล้ว', late, 'ไม่มี');
@@ -227,7 +349,7 @@
     if (gone.length) {
       html += '<details><summary>✅ ลูกค้ารับไปแล้ว (' + gone.length + ')</summary>' + cards(gone.slice(0, 50)) + '</details>';
     }
-    html += '<p style="margin-top:32px"><a class="btn ghost" href="#/backup">💾 สำรองข้อมูล (สำหรับลูกหลาน)</a></p>';
+    html += '<p style="margin-top:32px"><a class="btn ghost" href="#/backup">⚙️ ตั้งค่า / สำรองข้อมูล (สำหรับลูกหลาน)</a></p>';
     html += '<a class="btn primary fab" href="#/new">➕ รับงานใหม่</a>';
     app.innerHTML = html;
 
@@ -240,6 +362,7 @@
       try { n.setSelectionRange(pos, pos); } catch (e) {}
     });
     bindCards();
+    bindSyncBar();
   }
   function section(title, list, emptyText) {
     return '<h2>' + title + ' <span class="hint">(' + list.length + ')</span></h2>' +
@@ -297,9 +420,11 @@
         data.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         data.status = 'wait';
         data.created = new Date().toISOString();
+        touch(data);
         orders.push(data);
       } else {
         Object.keys(data).forEach(function (k) { o[k] = data[k]; });
+        touch(o);
       }
       if (save()) {
         toast('บันทึกแล้ว ✔');
@@ -353,12 +478,14 @@
     document.getElementById('del').addEventListener('click', function () {
       if (confirm('ลบงานของ "' + o.name + '" ใช่ไหม?\nลบแล้วเอาคืนไม่ได้')) {
         orders = orders.filter(function (x) { return x.id !== o.id; });
+        if (syncCfg) { deletes.push(o.id); saveJSON(DEL_KEY, deletes); }
         save(); toast('ลบแล้ว'); location.replace('#/');
       }
     });
     Array.prototype.forEach.call(app.querySelectorAll('[data-status]'), function (b) {
       b.addEventListener('click', function () {
         o.status = b.getAttribute('data-status');
+        touch(o);
         if (save()) { toast('เปลี่ยนเป็น ' + statusOf(o.status).label); renderDetail(o); }
       });
     });
@@ -373,20 +500,76 @@
       'สถานะ: ' + statusOf(o.status).label.replace(/^\S+\s/, '');
   }
 
-  /* ---------- สำรองข้อมูล ---------- */
+  /* ---------- ลิงก์ตั้งค่าที่ส่งต่อทาง LINE ---------- */
+  function handleConnectLink(h) {
+    var q = h.split('?')[1] || '';
+    var params = {};
+    q.split('&').forEach(function (kv) {
+      var p = kv.split('=');
+      if (p[0]) { try { params[p[0]] = decodeURIComponent(p[1] || ''); } catch (e) {} }
+    });
+    if (validUrl(params.u || '') && params.p) {
+      connect(params.u, params.p);
+      toast('เชื่อมต่อ Google Sheets แล้ว ✔');
+    } else {
+      toast('ลิงก์ตั้งค่าไม่ถูกต้อง');
+    }
+    location.replace('#/');
+  }
+
+  /* ---------- ตั้งค่า / สำรองข้อมูล ---------- */
   function renderBackup() {
     var html = '<button class="btn ghost back" id="back">⬅ ย้อนกลับ</button>';
-    html += '<h1>💾 สำรองข้อมูล</h1>';
-    html += '<p>ข้อมูลทั้งหมดเก็บอยู่ในเครื่องนี้เท่านั้น ควรกด "ดาวน์โหลดไฟล์สำรอง" สัปดาห์ละครั้ง แล้วส่งไฟล์เก็บไว้ใน LINE หรือ Google Drive</p>';
+    html += '<h1>⚙️ ตั้งค่า</h1>';
+
+    html += '<div class="box"><h2>☁️ ซิงก์กับ Google Sheets</h2>';
+    if (syncCfg) {
+      html += '<p>เชื่อมต่อแล้ว ✔ ทุกเครื่องที่เชื่อมต่อจะเห็นงานชุดเดียวกัน</p>' + syncBar();
+      html += '<div class="stack" style="margin-top:12px">';
+      html += '<a class="btn line" id="share" target="_blank" rel="noopener" href="https://line.me/R/share?text=' +
+        encodeURIComponent('ลิงก์ตั้งค่าแอปงานตัดเย็บ (กดในมือถือที่ติดตั้งแอปแล้ว):\n' + shareLink()) + '">💚 ส่งลิงก์ตั้งค่าให้อีกเครื่องทาง LINE</a>';
+      html += '<button class="danger" id="disconnect" type="button">ยกเลิกการเชื่อมต่อในเครื่องนี้</button></div>';
+      html += '<p class="hint">ลิงก์ตั้งค่ามีรหัสร้านอยู่ ส่งให้เฉพาะคนในครอบครัว</p>';
+    } else {
+      html += '<p>ตอนนี้งานเก็บอยู่ในเครื่องนี้เท่านั้น ใส่ลิงก์จาก Google Apps Script และรหัสร้านเพื่อให้ทุกเครื่องเห็นงานเดียวกัน</p>';
+      html += '<form id="cf" autocomplete="off">';
+      html += field('url', 'ลิงก์เว็บแอป (ลงท้ายด้วย /exec)', '', 'url', 'placeholder="https://script.google.com/macros/s/.../exec"');
+      html += field('pin', 'รหัสร้าน', '', 'text', '');
+      html += '<div class="stack" style="margin-top:16px"><button class="primary" type="submit">🔗 เชื่อมต่อ</button></div></form>';
+    }
+    html += '</div>';
+
+    html += '<div class="box"><h2>💾 สำรองข้อมูล</h2>';
+    html += '<p>' + (syncCfg ? 'ข้อมูลอยู่ใน Google Sheets แล้ว แต่ดาวน์โหลดเก็บไว้อีกชุดก็ได้' :
+      'ควรกด "ดาวน์โหลดไฟล์สำรอง" สัปดาห์ละครั้ง แล้วส่งไฟล์เก็บไว้ใน LINE หรือ Google Drive') + '</p>';
     html += '<p class="hint">มีงานทั้งหมด ' + orders.length + ' งาน</p>';
     html += '<div class="stack"><button class="primary" id="exp">⬇️ ดาวน์โหลดไฟล์สำรอง</button>';
     html += '<label class="btn ghost" for="imp" style="margin-top:12px">⬆️ นำข้อมูลกลับจากไฟล์สำรอง</label>';
-    html += '<input type="file" id="imp" accept="application/json,.json" hidden></div>';
+    html += '<input type="file" id="imp" accept="application/json,.json" hidden></div></div>';
     app.innerHTML = html;
 
     document.getElementById('back').addEventListener('click', function () { history.back(); });
+    bindSyncBar();
+    var cf = document.getElementById('cf');
+    if (cf) cf.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var url = document.getElementById('url').value.trim();
+      var pin = document.getElementById('pin').value.trim();
+      if (!validUrl(url)) { toast('ลิงก์ไม่ถูกต้อง ต้องขึ้นต้นด้วย https://script.google.com/macros/s/ และลงท้ายด้วย /exec'); return; }
+      if (!pin) { toast('กรุณาใส่รหัสร้าน'); return; }
+      connect(url, pin);
+      renderBackup();
+    });
+    var dc = document.getElementById('disconnect');
+    if (dc) dc.addEventListener('click', function () {
+      if (!confirm('ยกเลิกการเชื่อมต่อในเครื่องนี้ใช่ไหม?\nงานที่อยู่ในเครื่องยังอยู่ แต่จะไม่ซิงก์อีก')) return;
+      syncCfg = null; saveJSON(SYNC_KEY, null);
+      deletes = []; saveJSON(DEL_KEY, []);
+      syncState.status = 'off';
+      renderBackup();
+    });
     document.getElementById('exp').addEventListener('click', function () {
-      var blob = new Blob([JSON.stringify(orders, null, 2)], { type: 'application/json' });
+      var blob = new Blob([JSON.stringify(orders.map(clean), null, 2)], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'งานตัดเย็บ-' + todayStr() + '.json';
@@ -401,17 +584,33 @@
         try {
           var list = JSON.parse(r.result);
           if (!Array.isArray(list)) throw new Error('bad');
-          if (!confirm('นำข้อมูล ' + list.length + ' งานจากไฟล์มาแทนข้อมูลในเครื่องตอนนี้ (' + orders.length + ' งาน) ใช่ไหม?')) return;
-          orders = list.filter(function (o) { return o && o.id && o.name; });
+          list = list.filter(function (o) { return o && typeof o.id === 'string' && o.name; });
+          if (syncCfg) {
+            if (!confirm('เพิ่มงาน ' + list.length + ' งานจากไฟล์เข้า Google Sheets ใช่ไหม?\n(งานรหัสเดียวกันจะถูกแทนด้วยฉบับในไฟล์)')) return;
+            var map = {};
+            orders.forEach(function (o) { map[o.id] = o; });
+            list.forEach(function (o) { touch(o); map[o.id] = o; });
+            orders = Object.keys(map).map(function (k) { return map[k]; });
+          } else {
+            if (!confirm('นำข้อมูล ' + list.length + ' งานจากไฟล์มาแทนข้อมูลในเครื่องตอนนี้ (' + orders.length + ' งาน) ใช่ไหม?')) return;
+            orders = list;
+          }
           save(); toast('นำข้อมูลกลับแล้ว ✔'); location.replace('#/');
         } catch (e) { toast('ไฟล์ไม่ถูกต้อง'); }
       };
       r.readAsText(file);
     });
   }
+  function shareLink() {
+    return location.href.split('#')[0] + '#/connect?u=' + encodeURIComponent(syncCfg.url) + '&p=' + encodeURIComponent(syncCfg.pin);
+  }
 
   window.addEventListener('hashchange', route);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) sync(); });
+  window.addEventListener('online', function () { sync(); });
+  setInterval(function () { if (!document.hidden) sync(); }, 60000);
   route();
+  sync();
 })();
 </script>
 </body>
